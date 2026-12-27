@@ -232,7 +232,83 @@ export class ZeroGoreParticleSystem {
     }
 
     // Cap active particles for rock-solid framerate
-    while (this.particles.length > 140) {
+    while (this.particles.length > 180) {
+      const oldest = this.particles.shift()!;
+      this.group.remove(oldest.mesh);
+    }
+  }
+
+  /** Dramatic upward golden scallion pancake & OKR confetti fountain from the Incinerator! */
+  public emitIncineratorFountain(origin: THREE.Vector3, count = 42): void {
+    const weightedKinds: ParticleKind[] = [
+      'pancake',
+      'pancake',
+      'pancake',
+      'paper',
+      'unread99',
+      'bsod',
+      'keycap',
+    ];
+
+    for (let i = 0; i < count; i++) {
+      const kind = weightedKinds[i % weightedKinds.length];
+      let geo: THREE.BufferGeometry;
+      let mat: THREE.Material;
+      switch (kind) {
+        case 'pancake':
+          geo = this.pancakeGeo;
+          mat = this.pancakeMat;
+          break;
+        case 'unread99':
+          geo = this.unreadGeo;
+          mat = this.unreadMat;
+          break;
+        case 'paper':
+          geo = this.paperGeo;
+          mat = this.paperMat;
+          break;
+        case 'bsod':
+          geo = this.bsodGeo;
+          mat = this.bsodMat;
+          break;
+        case 'keycap':
+          geo = this.keycapGeo;
+          mat = this.keycapMat;
+          break;
+      }
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.copy(origin).add(
+        new THREE.Vector3((Math.random() - 0.5) * 0.7, Math.random() * 0.35, (Math.random() - 0.5) * 0.7),
+      );
+      mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      mesh.scale.setScalar(kind === 'pancake' ? 1.25 : 1.0);
+      this.group.add(mesh);
+
+      const angle = Math.random() * Math.PI * 2;
+      const radial = 1.2 + Math.random() * 3.8;
+      const vel = new THREE.Vector3(
+        Math.cos(angle) * radial,
+        5.8 + Math.random() * 5.2,
+        Math.sin(angle) * radial,
+      );
+      const angVel = new THREE.Vector3(
+        (Math.random() - 0.5) * 16,
+        (Math.random() - 0.5) * 16,
+        (Math.random() - 0.5) * 16,
+      );
+
+      this.particles.push({
+        mesh,
+        vel,
+        angVel,
+        life: 0,
+        maxLife: 3.0 + Math.random() * 1.8,
+        kind,
+      });
+    }
+
+    while (this.particles.length > 200) {
       const oldest = this.particles.shift()!;
       this.group.remove(oldest.mesh);
     }

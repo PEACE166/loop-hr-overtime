@@ -86,6 +86,16 @@ export class BossPuppet {
   private hitSquash = 0;
   private interactableMeshes: THREE.Object3D[] = [];
 
+  // Stage 2 lifecycle & high-speed impact tracking
+  public isPinnedInObservation = false;
+  public isIncinerated = false;
+  public portalCooldown = 0;
+  public prevWorldPos = new THREE.Vector3(0, 1.02, -0.4);
+  public preStepVel = new THREE.Vector3();
+  private slamCooldown = 0;
+  private screamCooldown = 0;
+  private readonly normalMass = 24;
+
   constructor(
     scene: THREE.Scene,
     physicsWorld: CANNON.World,
@@ -97,10 +107,10 @@ export class BossPuppet {
     const radius = 0.36;
     const cylHeight = 1.02;
     this.body = new CANNON.Body({
-      mass: 24,
+      mass: this.normalMass,
       material: bossMaterial,
-      linearDamping: 0.44,
-      angularDamping: 0.66,
+      linearDamping: 0.34,
+      angularDamping: 0.64,
     });
 
     this.body.addShape(new CANNON.Cylinder(radius, radius, cylHeight, 12), new CANNON.Vec3(0, 0, 0));
@@ -113,13 +123,128 @@ export class BossPuppet {
     this.buildProceduralMesh();
     scene.add(this.root);
 
-    // Collect clickable meshes for shove raycasting
+    // Collect clickable meshes for shove/gravity raycasting
     this.root.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.userData.isBoss = true;
         this.interactableMeshes.push(obj);
       }
     });
+  }
+
+  /** Place Boss up inside the warm 2nd-floor Executive Observation Room during the 15s intro */
+  public placeInObservationRoom(): void {
+    this.isPinnedInObservation = true;
+    this.isIncinerated = false;
+    this.root.visible = true;
+    this.body.type = CANNON.Body.KINEMATIC;
+    this.body.mass = 0;
+    this.body.updateMassProperties();
+    this.body.collisionResponse = false;
+    this.body.velocity.set(0, 0, 0);
+    this.body.angularVelocity.set(0, 0, 0);
+    this.body.position.set(-0.35, 4.78, -7.85);
+    this.body.quaternion.set(0, 0, 0, 1);
+    this.prevWorldPos.set(-0.35, 4.78, -7.85);
+    this.preStepVel.set(0, 0, 0);
+  }
+
+  /** Release Boss from 2nd-floor Observation Room and hurl him crashing into the test chamber! */
+  public releaseIntoChamber(pos: THREE.Vector3, velocity: THREE.Vector3): void {
+    this.isPinnedInObservation = false;
+    this.isIncinerated = false;
+    this.root.visible = true;
+    this.body.type = CANNON.Body.DYNAMIC;
+    this.body.mass = this.normalMass;
+    this.body.updateMassProperties();
+    this.body.collisionResponse = true;
+    this.body.position.set(pos.x, pos.y, pos.z);
+    this.body.velocity.set(velocity.x, velocity.y, velocity.z);
+    this.body.angularVelocity.set(2.4, (Math.random() - 0.5) * 4, -1.6);
+    this.body.quaternion.set(0, 0, 0, 1);
+    this.body.wakeUp();
+    this.prevWorldPos.copy(pos);
+    this.preStepVel.copy(velocity);
+    this.headSpring.kick(-12, 8);
+    this.tieSpring.kick(-16, 12);
+    this.leftArmSpring.kick(-14, -14);
+    this.rightArmSpring.kick(-14, 14);
+  }
+
+  /** Hide & suspend Boss physics while incinerated for 2 seconds */
+  public setIncinerated(): void {
+    this.isIncinerated = true;
+    this.isPinnedInObservation = false;
+    this.root.visible = false;
+    this.body.type = CANNON.Body.KINEMATIC;
+    this.body.mass = 0;
+    this.body.updateMassProperties();
+    this.body.collisionResponse = false;
+    this.body.velocity.set(0, 0, 0);
+    this.body.angularVelocity.set(0, 0, 0);
+    this.body.position.set(0, -20, 0);
+    this.preStepVel.set(0, 0, 0);
+  }
+
+  /** Drop a fresh Boss Dummy straight out of the ceiling pneumatic chute without self-cracking on landing! */
+  public respawnFromCeilingChute(dropOrigin: THREE.Vector3): void {
+    this.faceCanvas.clearDecals();
+    this.headSpring.reset();
+    this.tieSpring.reset();
+    this.leftArmSpring.reset();
+    this.rightArmSpring.reset();
+    this.legSpring.reset();
+    this.releaseIntoChamber(dropOrigin, new THREE.Vector3(0, -2.2, 0.35));
+    this.portalCooldown = 0.45;
+    this.slamCooldown = 1.05; // Prevent freshly spawned dummy from cracking his own CRT on drop touchdown
+  }
+
+  /** Sync state immediately after portal exit so portal transit never triggers a false floor/wall slam */
+  public suppressSlamAfterPortal(): void {
+    this.prevWorldPos.set(this.body.position.x, this.body.position.y, this.body.position.z);
+    this.preStepVel.set(this.body.velocity.x, this.body.velocity.y, this.body.velocity.z);
+    this.slamCooldown = Math.max(this.slamCooldown, 0.14);
+  }
+
+  /** Snapshot position & velocity right before physicsWorld.step for tunnel-proof portals & wall slam detection */
+  public capturePreStepState(): void {
+    this.prevWorldPos.set(this.body.position.x, this.body.position.y, this.body.position.z);
+    this.preStepVel.set(this.body.velocity.x, this.body.velocity.y, this.body.velocity.z);
+  }
+
+  /**
+   * Detects sudden high-speed deceleration (wall / floor / ceiling slam after portal or launch pad!).
+   * Returns impact speed if a major slam occurred this frame, otherwise 0.
+   */
+  public consumeHighSpeedImpact(dt: number): number {
+    if (this.slamCooldown > 0) this.slamCooldown = Math.max(0, this.slamCooldown - dt);
+    if (this.screamCooldown > 0) this.screamCooldown = Math.max(0, this.screamCooldown - dt);
+    if (this.portalCooldown > 0) this.portalCooldown = Math.max(0, this.portalCooldown - dt);
+
+    if (this.isPinnedInObservation || this.isIncinerated || this.slamCooldown > 0) return 0;
+
+    const curVel = new THREE.Vector3(this.body.velocity.x, this.body.velocity.y, this.body.velocity.z);
+    const prevSpeed = this.preStepVel.length();
+    const deltaV = curVel.distanceTo(this.preStepVel);
+
+    // High-speed collision causes an abrupt velocity impulse change (>= 8.8 m/s) while traveling fast
+    if (prevSpeed >= 9.0 && deltaV >= 8.2) {
+      this.slamCooldown = 0.28;
+      this.hitSquash = 1.0;
+      this.headSpring.kick(-14, (Math.random() - 0.5) * 18);
+      this.tieSpring.kick(-18, (Math.random() - 0.5) * 20);
+      this.leftArmSpring.kick(-14, -15);
+      this.rightArmSpring.kick(-14, 15);
+      this.faceCanvas.addRandomImpactDecal();
+      return prevSpeed;
+    }
+    return 0;
+  }
+
+  public canScreamNow(): boolean {
+    if (this.screamCooldown > 0) return false;
+    this.screamCooldown = 0.85;
+    return true;
   }
 
   public getRaycastTargets(): THREE.Object3D[] {
@@ -444,6 +569,13 @@ export class BossPuppet {
   }
 
   public resetPosition(clearDecals = true): void {
+    this.isPinnedInObservation = false;
+    this.isIncinerated = false;
+    this.root.visible = true;
+    this.body.type = CANNON.Body.DYNAMIC;
+    this.body.mass = this.normalMass;
+    this.body.updateMassProperties();
+    this.body.collisionResponse = true;
     this.body.position.set(this.spawnPos.x, this.spawnPos.y, this.spawnPos.z);
     this.body.velocity.set(0, 0, 0);
     this.body.angularVelocity.set(0, 0, 0);
@@ -456,6 +588,7 @@ export class BossPuppet {
     this.rightArmSpring.reset();
     this.legSpring.reset();
     this.prevLinVel.set(0, 0, 0);
+    this.prevWorldPos.copy(this.spawnPos);
     this.hitSquash = 0;
 
     if (clearDecals) {
@@ -471,6 +604,34 @@ export class BossPuppet {
     playerPos: THREE.Vector3,
   ): void {
     const safeDt = Math.max(0.001, Math.min(dt, 0.05));
+
+    if (this.isIncinerated) {
+      return;
+    }
+
+    const pos = new THREE.Vector3(this.body.position.x, this.body.position.y, this.body.position.z);
+
+    if (this.isPinnedInObservation) {
+      // Looming downward gaze from inside the 2nd-floor Executive Observation Room
+      this.root.position.copy(pos);
+      const yawToPlayer = Math.atan2(playerPos.x - pos.x, playerPos.z - pos.z);
+      this.root.quaternion.setFromEuler(new THREE.Euler(0, yawToPlayer, 0));
+
+      const talkBob = speechAmplitude * 0.14 * Math.sin(elapsed * 22);
+      this.headPivot.rotation.set(0.24 + talkBob, 0, Math.sin(elapsed * 1.4) * 0.03);
+      this.tiePivot.rotation.set(0.04, 0, Math.sin(elapsed * 1.6) * 0.02);
+      this.leftArmPivot.rotation.set(-0.22 - speechAmplitude * 0.28, 0, -0.14);
+      this.rightArmPivot.rotation.set(-0.22 - speechAmplitude * 0.28, 0, 0.14);
+      this.leftLegPivot.rotation.set(0, 0, 0);
+      this.rightLegPivot.rotation.set(0, 0, 0);
+
+      const recOn = Math.sin(elapsed * 4.8) > 0;
+      this.recLampMat.emissiveIntensity = recOn ? 3.8 : 0.25;
+      this.recLampLight.intensity = recOn ? 1.8 : 0.1;
+      this.faceCanvas.render(safeDt, speechAmplitude, params.crtGlitch);
+      this.crtScreenLight.intensity = 2.0 + speechAmplitude * 0.8;
+      return;
+    }
 
     // 1) Strong roly-poly executive dummy balance torque: reels wildly ~45 deg then springs upright!
     const bodyQuat = new THREE.Quaternion(
@@ -490,7 +651,6 @@ export class BossPuppet {
       this.body.torque.x += tiltAxis.x * uprightStrength - this.body.angularVelocity.x * 42;
       this.body.torque.z += tiltAxis.z * uprightStrength - this.body.angularVelocity.z * 42;
 
-      // Prevent complete faceplant past 58 deg so the CRT screen always stays proudly visible
       if (tiltAngle > 1.02) {
         const fixQuat = new THREE.Quaternion().setFromAxisAngle(tiltAxis, (tiltAngle - 1.02) * 0.5);
         bodyQuat.premultiply(fixQuat).normalize();
@@ -499,7 +659,6 @@ export class BossPuppet {
     }
 
     // Gently face toward the player when calm on the floor (creepy surveillance stare!)
-    const pos = new THREE.Vector3(this.body.position.x, this.body.position.y, this.body.position.z);
     const toPlayer = new THREE.Vector3(playerPos.x - pos.x, 0, playerPos.z - pos.z);
     if (toPlayer.lengthSq() > 0.35 && this.body.velocity.length() < 2.2) {
       toPlayer.normalize();

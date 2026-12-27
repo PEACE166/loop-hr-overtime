@@ -1,10 +1,23 @@
 export type BossPresetId = 'balding-director' | 'gold-rim-visionary' | 'cold-slickback';
 
+export type PortalColor = 'blue' | 'orange';
+
+export type IntroPhase =
+  | 'waiting-punch-in'
+  | 'intro-oppressive'
+  | 'awaiting-gun-pickup'
+  | 'awaiting-boss-pull'
+  | 'sandbox-active';
+
 export interface TuningParams {
   /** 深夜压抑度 (0.00 - 1.00): ambient darkness, fog, fluorescent flicker, rain dread */
   overtimeDread: number;
   /** 重力系数 (0.15 - 2.50 G): physics world gravity multiplier */
   gravityScale: number;
+  /** 传送门动量倍率 (0.80 - 2.40x): velocity amplification when exiting portals */
+  portalBoost: number;
+  /** 打击顿帧与震屏 (0.00 - 2.00x): impact hitstop freeze & camera shake multiplier */
+  hitstopShake: number;
   /** CRT 故障感 (0.00 - 1.00): chromatic split, tear lines, static noise, head jitter */
   crtGlitch: number;
   /** PTSD 音效浓度 (0.00 - 1.00): HVAC/ballast/rain mix + IM ping & heartbeat frequency */
@@ -12,15 +25,17 @@ export interface TuningParams {
 }
 
 export const DEFAULT_TUNING_PARAMS: TuningParams = {
-  overtimeDread: 0.68,
+  overtimeDread: 0.62,
   gravityScale: 1.0,
+  portalBoost: 1.3,
+  hitstopShake: 1.0,
   crtGlitch: 0.28,
   ptsdAudio: 0.55,
 };
 
 export interface TuningRecipeExport {
   game: 'LOOP HR: OVERTIME';
-  stage: 'Stage 1 — Late-Night 3D Chamber & CRT Boss Rig';
+  stage: 'Stage 2 — Portals, Mechanisms, Enriched 38F Chamber & 15s Intro';
   exportedAt: string;
   portraitSource: BossPresetId | 'local-custom-photo';
   params: TuningParams;
@@ -75,3 +90,21 @@ export const BOSS_BUZZWORDS: string[] = [
   '外面大环境这么差，能在这里 996 是你的福报。',
   '别跟我提双休，狼性团队没有周末，只有冲刺节点！',
 ];
+
+export const BOSS_SCREAM_CAPTIONS: string[] = [
+  '卧槽？！这不符合审批流程——！！',
+  '慢点慢点！我把今年年终奖批给你——啊！！',
+  '我的期权协议还在西装兜里——呜哇！！',
+  '救命！HR 快记录这个员工的 360 环评！！',
+  '停下！别往焚化炉扔——我明天批准双休！！',
+  '这传送门没经过架构评审委员会批准啊——！！',
+];
+
+export const HR_BROADCAST_LINES = {
+  introObserve: '【HR 广播】38 楼深夜测试已启动。二楼高管正在实时评估您的加班抗压颗粒度。',
+  introGunReady: '【HR 提示】检测到工位桌遗留【业务闭环传送枪】。警告：严禁用于越级物理沟通。',
+  introPullPrompt: '【系统引导】请向二楼暖黄观察室玻璃或墙面开火，将高管直接拖拽至测试间地板。',
+  bossPulled: '【HR 警报】二楼观察室玻璃已破损！高管体面值清零，已切换为自由物理沟通模式。',
+  incinerated: '【HR 广播】检测到高管已完成“人力优化”。2 秒后将通过天花板管道补发新任主管。',
+  respawned: '【HR 广播】新任高管已空投就位。请继续保持高强度闭环对齐。',
+};

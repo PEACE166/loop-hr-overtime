@@ -1,32 +1,39 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import type { PortalColor } from '../types';
 import type { AmbientAudioEngine } from '../audio/AmbientAudioEngine';
+import type { PhysicsCrate } from '../scene/TestChamberScene';
 
 export interface InteractionTarget {
-  type: 'boss' | 'loose-panel';
+  type: 'boss' | 'loose-panel' | 'crate' | 'gun-pickup';
   label: string;
 }
 
 export interface ControllerCallbacks {
   onPointerLockChange: (locked: boolean) => void;
-  onShoveBoss: (direction: THREE.Vector3) => void;
-  onToggleLoosePanel: () => void;
+  onFirePortal: (color: PortalColor) => void;
+  onPressInteractE: () => void;
+  onPressThrowF: () => void;
+  onShoveBossUnarmed: (direction: THREE.Vector3) => void;
 }
 
 /**
- * Physics-backed First-Person Controller:
- * - WASD movement + Space jump + Pointer Lock mouse look
- * - Graceful fallback drag-to-look if Pointer Lock is blocked by an embedded iframe
- * - Subtle grounded footstep cadence & headbob
- * - Center-screen raycast for gentle boss dummy shoving & Easter-egg loose wall panel
+ * Stage 2 Physics-Backed First-Person Controller:
+ * - WASD movement + Space jump + Pointer Lock mouse look (with iframe fallback drag)
+ * - Left Click -> Blue Portal (or gentle shove if gun not yet picked up)
+ * - Right Click -> Orange Portal (prevents browser context menu cleanly)
+ * - E Key -> Gravity Traction Beam grab/drop, Gun pickup, or loose Easter-Egg panel open
+ * - F Key -> Power-throw grabbed Boss/Crate
  */
 export class FirstPersonController {
   public readonly body: CANNON.Body;
   public isLocked = false;
   public controlsEnabled = false;
+  public gunEquipped = false;
+  public isHoldingObject = false;
 
-  private yaw = 0;       // Facing -Z initially (looking right at Boss & 2nd-floor observation room)
-  private pitch = 0.04;  // Slight upward gaze toward Boss CRT & observation bay
+  private yaw = 0;
+  private pitch = 0.22; // Start slightly looking upward toward 2nd-floor observation room!
   private keys = new Set<string>();
   private isGrounded = false;
   private wasGrounded = true;
@@ -36,16 +43,16 @@ export class FirstPersonController {
   private stepAudioAccum = 0;
   private raycaster = new THREE.Raycaster();
   private currentTarget: InteractionTarget | null = null;
+  private currentMoveWeight = 0;
 
-  // Fallback drag-to-look state when pointer lock is unavailable
   private isDraggingFallback = false;
   private dragMoved = false;
   private lastPointerX = 0;
   private lastPointerY = 0;
 
-  private readonly eyeOffset = 1.24; // sphere radius 0.46 + 1.24 = 1.70m eye height
-  private readonly moveSpeed = 4.6;
-  private readonly jumpSpeed = 5.4;
+  private readonly eyeOffset = 1.24;
+  private readonly moveSpeed = 4.9;
+  private readonly jumpSpeed = 5.6;
 
   constructor(
     private camera: THREE.PerspectiveCamera,
@@ -62,10 +69,9 @@ export class FirstPersonController {
       linearDamping: 0.08,
     });
     this.body.addShape(new CANNON.Sphere(0.46));
-    this.body.position.set(0, 0.48, 4.35);
+    this.body.position.set(0, 0.48, 4.45);
     physicsWorld.addBody(this.body);
 
-    // Track floor contacts cleanly for crisp Space jumping
     this.body.addEventListener('collide', (ev: { contact: CANNON.ContactEquation }) => {
       const contactNormal = new CANNON.Vec3();
       if (ev.contact.bi.id === this.body.id) {
@@ -87,6 +93,10 @@ export class FirstPersonController {
     return this.currentTarget;
   }
 
+  public getMoveWeight(): number {
+    return this.currentMoveWeight;
+  }
+
   public getPosition(target = new THREE.Vector3()): THREE.Vector3 {
     return target.set(this.body.position.x, this.body.position.y + this.eyeOffset, this.body.position.z);
   }
@@ -101,12 +111,12 @@ export class FirstPersonController {
         const result = this.domElement.requestPointerLock() as unknown as Promise<void> | undefined;
         if (result && typeof result.catch === 'function') {
           result.catch(() => {
-            // Silently tolerate pointer lock rejection in embedded preview panes; fallback drag works
+            // Fallback drag remains active in sandboxed iframes
           });
         }
       }
     } catch {
-      // Fallback drag-to-look remains active
+      // ignore
     }
   }
 
@@ -133,6 +143,11 @@ export class FirstPersonController {
       this.callbacks.onPointerLockChange(this.isLocked);
     });
 
+    // Prevent browser context menu when right-clicking to shoot Orange Portal!
+    this.domElement.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+    });
+
     window.addEventListener('keydown', (e) => {
       if (!this.controlsEnabled) return;
       if (e.code === 'Space' && this.isGrounded) {
@@ -141,8 +156,11 @@ export class FirstPersonController {
         this.groundContacts = 0;
         this.audio.playJump(false);
       }
-      if (e.code === 'KeyE') {
-        this.triggerCurrentInteraction();
+      if (e.code === 'KeyE' && !e.repeat) {
+        this.callbacks.onPressInteractE();
+      }
+      if (e.code === 'KeyF' && !e.repeat) {
+        this.callbacks.onPressThrowF();
       }
       this.keys.add(e.code);
     });
@@ -163,8 +181,8 @@ export class FirstPersonController {
         this.yaw -= e.movementX * sensitivity;
         this.pitch = THREE.MathUtils.clamp(
           this.pitch - e.movementY * sensitivity,
-          -Math.PI * 0.45,
-          Math.PI * 0.46,
+          -Math.PI * 0.46,
+          Math.PI * 0.47,
         );
       } else if (this.isDraggingFallback) {
         const dx = e.clientX - this.lastPointerX;
@@ -176,21 +194,40 @@ export class FirstPersonController {
         this.yaw -= dx * sensitivity;
         this.pitch = THREE.MathUtils.clamp(
           this.pitch - dy * sensitivity,
-          -Math.PI * 0.45,
-          Math.PI * 0.46,
+          -Math.PI * 0.46,
+          Math.PI * 0.47,
         );
       }
     });
 
     this.domElement.addEventListener('mousedown', (e) => {
-      if (!this.controlsEnabled || e.button !== 0) return;
+      if (!this.controlsEnabled) return;
 
-      if (this.isLocked) {
-        this.triggerCurrentInteraction();
+      // Right Click -> Orange Portal
+      if (e.button === 2) {
+        e.preventDefault();
+        if (this.gunEquipped) {
+          this.callbacks.onFirePortal('orange');
+        }
         return;
       }
 
-      // Click on canvas while unlocked: attempt pointer lock AND enable fallback drag
+      if (e.button !== 0) return;
+
+      if (this.isLocked) {
+        if (this.gunEquipped) {
+          this.callbacks.onFirePortal('blue');
+        } else if (this.currentTarget?.type === 'boss') {
+          const dir = this.getLookDirection(new THREE.Vector3());
+          dir.y = Math.max(0.08, dir.y * 0.35);
+          this.callbacks.onShoveBossUnarmed(dir);
+        } else if (this.currentTarget?.type === 'loose-panel' || this.currentTarget?.type === 'gun-pickup') {
+          this.callbacks.onPressInteractE();
+        }
+        return;
+      }
+
+      // Unlocked click: attempt pointer lock + enable fallback drag
       this.isDraggingFallback = true;
       this.dragMoved = false;
       this.lastPointerX = e.clientX;
@@ -198,37 +235,32 @@ export class FirstPersonController {
       this.requestPointerLock();
     });
 
-    window.addEventListener('mouseup', () => {
-      if (this.isDraggingFallback) {
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0 && this.isDraggingFallback) {
         if (!this.dragMoved && this.controlsEnabled && !this.isLocked) {
-          this.triggerCurrentInteraction();
+          if (this.gunEquipped) {
+            this.callbacks.onFirePortal('blue');
+          } else if (this.currentTarget?.type === 'gun-pickup' || this.currentTarget?.type === 'loose-panel') {
+            this.callbacks.onPressInteractE();
+          }
         }
         this.isDraggingFallback = false;
       }
     });
   }
 
-  private triggerCurrentInteraction(): void {
-    if (!this.currentTarget) return;
-    if (this.currentTarget.type === 'boss') {
-      const dir = this.getLookDirection(new THREE.Vector3());
-      dir.y = Math.max(0.08, dir.y * 0.35);
-      this.callbacks.onShoveBoss(dir);
-    } else if (this.currentTarget.type === 'loose-panel') {
-      this.callbacks.onToggleLoosePanel();
-    }
-  }
-
   public update(
     dt: number,
     bossTargets: THREE.Object3D[],
+    crates: PhysicsCrate[],
     loosePanel: THREE.Object3D,
+    gunPickupAnchor: THREE.Vector3,
+    showGunPickupHint: boolean,
   ): void {
-    // Check grounded state reliably (floor sits at y = 0, sphere center at ~0.46)
-    const nearFloor = this.body.position.y <= 0.54 && Math.abs(this.body.velocity.y) < 0.25;
+    const nearFloor = this.body.position.y <= 0.56 && Math.abs(this.body.velocity.y) < 0.25;
     if (nearFloor) {
       this.isGrounded = true;
-    } else if (this.groundContacts === 0 && this.body.position.y > 0.58) {
+    } else if (this.groundContacts === 0 && this.body.position.y > 0.6) {
       this.isGrounded = false;
     }
     this.groundContacts = 0;
@@ -238,7 +270,6 @@ export class FirstPersonController {
     }
     this.wasGrounded = this.isGrounded;
 
-    // Horizontal WASD movement aligned to camera yaw
     const moveDir = new THREE.Vector3();
     if (this.controlsEnabled) {
       const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
@@ -250,17 +281,23 @@ export class FirstPersonController {
       if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveDir.sub(right);
     }
 
-    const isMoving = moveDir.lengthSq() > 0.001;
-    if (isMoving) {
+    if (moveDir.lengthSq() > 0.001) {
       moveDir.normalize().multiplyScalar(this.moveSpeed);
     }
 
-    const blend = this.isGrounded ? Math.min(1, dt * 14) : Math.min(1, dt * 3.5);
+    // Preserve airborne Launch Pad / wall-portal flight momentum when player isn't counter-steering!
+    const isAirCoasting = !this.isGrounded && moveDir.lengthSq() < 0.001;
+    const blend = this.isGrounded
+      ? Math.min(1, dt * 14)
+      : isAirCoasting
+        ? Math.min(1, dt * 0.25)
+        : Math.min(1, dt * 3.0);
     this.body.velocity.x += (moveDir.x - this.body.velocity.x) * blend;
     this.body.velocity.z += (moveDir.z - this.body.velocity.z) * blend;
 
-    // Footstep sound & gentle headbob when grounded and walking
     const horizSpeed = Math.hypot(this.body.velocity.x, this.body.velocity.z);
+    this.currentMoveWeight = this.isGrounded ? Math.min(1, horizSpeed / this.moveSpeed) : 0;
+
     if (this.isGrounded && horizSpeed > 0.65 && this.controlsEnabled) {
       this.headBobPhase += dt * horizSpeed * 2.25;
       this.stepAudioAccum += dt * horizSpeed;
@@ -272,19 +309,40 @@ export class FirstPersonController {
       this.stepAudioAccum = 1.6;
     }
 
-    this.syncCamera(this.isGrounded ? Math.min(1, horizSpeed / this.moveSpeed) : 0);
+    this.syncCamera(this.currentMoveWeight);
+
+    // If holding something with E-key Gravity Beam, show clear throw/drop hint
+    if (this.isHoldingObject) {
+      this.currentTarget = { type: 'boss', label: '[E] 放下/甩出 · [F] 蓄力重砸 · [左/右键] 打传送门' };
+      return;
+    }
+
+    // Check proximity to glowing Portal Gun pickup on desk during intro
+    if (showGunPickupHint && this.getPosition().distanceTo(gunPickupAnchor) < 3.4) {
+      this.currentTarget = { type: 'gun-pickup', label: '[E / 走近] 拾取【业务闭环传送枪】' };
+      return;
+    }
 
     // Center-screen interaction raycast
     this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
-    this.raycaster.far = 4.2;
+    this.raycaster.far = 7.8;
 
-    const hits = this.raycaster.intersectObjects([...bossTargets, loosePanel], false);
+    const crateMeshes = this.gunEquipped
+      ? crates.filter((c) => !c.isIncinerating).map((c) => c.mesh)
+      : [];
+    const hits = this.raycaster.intersectObjects([...bossTargets, ...crateMeshes, loosePanel], false);
     if (hits.length > 0) {
       const hitObj = hits[0].object;
-      if (hitObj === loosePanel) {
-        this.currentTarget = { type: 'loose-panel', label: '[左键 / E] 推开松动墙板' };
+      const dist = hits[0].distance;
+      if (hitObj === loosePanel && dist < 4.0) {
+        this.currentTarget = { type: 'loose-panel', label: '[E] 推开松动墙板' };
       } else if (hitObj.userData.isBoss) {
-        this.currentTarget = { type: 'boss', label: '[左键 / E] 轻推老板测试物理' };
+        this.currentTarget = {
+          type: 'boss',
+          label: this.gunEquipped ? '[E] 引力光束抓举老板 · [左/右键] 传送门' : '[左键] 轻推测试假人',
+        };
+      } else if (hitObj.userData.grabbableCrateId && this.gunEquipped) {
+        this.currentTarget = { type: 'crate', label: '[E] 引力光束抓举【紧急需求箱】' };
       } else {
         this.currentTarget = null;
       }
