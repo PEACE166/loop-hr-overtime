@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>闭环实验室：深夜抗压测试 | LOOP HR: OVERTIME</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%230c1016'/%3E%3Crect x='4' y='6' width='24' height='18' rx='2' fill='%2318232d' stroke='%236ec6cf' stroke-width='2'/%3E%3Ccircle cx='16' cy='4' r='2.5' fill='%23e03c31'/%3E%3Crect x='11' y='26' width='10' height='3' fill='%23454c56'/%3E%3C/svg%3E"
+    />
+    <meta
+      name="description"
+      content="致敬《传送门》冷峻模块化实验室美学与深夜加班压抑氛围的 3D 第一人称黑色幽默职场发泄网页游戏。100% 浏览器本地运行。"
+    />
+  </head>
+  <body class="bg-[#07090d] text-[#d8dee6] overflow-hidden select-none">
+    <!-- WebGL Viewport Root -->
+    <div id="app" class="relative w-screen h-screen overflow-hidden">
+      <canvas id="game-canvas" tabindex="-1" class="block w-full h-full outline-none"></canvas>
+
+      <!-- Subtle CRT / Late-Night Atmospheric Vignette Layer (pointer-events-none) -->
+      <div id="atmosphere-vignette" class="pointer-events-none fixed inset-0 z-10"></div>
+
+      <!-- In-Game Minimal HUD (Crosshair, Boss Caption, Status Strip) -->
+      <div id="hud-layer" class="pointer-events-none fixed inset-0 z-20"></div>
+
+      <!-- Cold Corporate Late-Night Punch-In Entry Overlay -->
+      <div id="entry-overlay" class="fixed inset-0 z-40"></div>
+
+      <!-- Tab-Key Skeuomorphic Industrial Rotary Tuning Console -->
+      <aside id="tuning-console" class="fixed top-0 right-0 h-full z-30"></aside>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

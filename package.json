@@ -1,0 +1,23 @@
+{
+  "name": "loop-hr-overtime",
+  "private": true,
+  "version": "0.1.0",
+  "description": "LOOP HR: OVERTIME - 3D First-Person Dark-Humor Late-Night Overtime Test Chamber",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173"
+  },
+  "dependencies": {
+    "cannon-es": "^0.20.0",
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/three": "^0.174.0",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.8.0",
+    "vite": "^6.2.0"
+  }
+}

@@ -1,0 +1,217 @@
+@import "tailwindcss";
+
+:root {
+  --lab-bg: #07090d;
+  --lab-chassis: #13171d;
+  --lab-chassis-raised: #1a2028;
+  --lab-chassis-recess: #0c0f14;
+  --lab-border: #2a333f;
+  --lab-border-bright: #3d4a5a;
+  --lab-text: #d8dee6;
+  --lab-text-dim: #7f8c9b;
+  --lab-cyan: #6ec6cf;
+  --lab-amber: #e29b38;
+  --lab-red: #e03c31;
+  --lab-offwhite: #cfd6de;
+  --font-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --font-sans: 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--lab-bg);
+  color: var(--lab-text);
+  font-family: var(--font-sans);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-lab-mono {
+  font-family: var(--font-mono);
+}
+
+/* Atmosphere vignette dynamically driven by --dread-level CSS variable */
+#atmosphere-vignette {
+  --dread-level: 0.68;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(6, 10, 16, 0) 45%,
+    rgba(4, 7, 12, calc(0.32 + var(--dread-level) * 0.42)) 100%
+  );
+  transition: background 0.18s linear;
+}
+
+/* Brushed dark anodized aluminum panel for the Tab Tuning Console */
+.lab-rack-panel {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.012) 0px,
+      rgba(255, 255, 255, 0.012) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, #171c23 0%, #11151b 55%, #0d1016 100%);
+  border-left: 1px solid #2e3846;
+  box-shadow:
+    -18px 0 42px rgba(0, 0, 0, 0.72),
+    inset 1px 0 0 rgba(255, 255, 255, 0.06);
+}
+
+.lab-module-well {
+  background: linear-gradient(180deg, #0d1117 0%, #11161e 100%);
+  border: 1px solid #232c37;
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.58),
+    0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+/* Corner recessed hex screw detail */
+.lab-screw {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #4a5565, #1b2129 70%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2), 0 1px 1px rgba(0, 0, 0, 0.8);
+  position: relative;
+}
+
+.lab-screw::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 1px;
+  right: 1px;
+  height: 1px;
+  background: rgba(5, 8, 12, 0.85);
+  transform: translateY(-50%) rotate(-32deg);
+}
+
+/* Skeuomorphic rotary knob cap */
+.dial-hit-zone {
+  touch-action: none;
+  cursor: ns-resize;
+}
+
+.dial-cap {
+  background:
+    radial-gradient(circle at 32% 28%, #3c4654 0%, #232a33 52%, #13181f 100%);
+  box-shadow:
+    0 6px 12px rgba(0, 0, 0, 0.75),
+    0 2px 3px rgba(0, 0, 0, 0.9),
+    inset 0 1px 1px rgba(255, 255, 255, 0.22),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.7);
+  border: 1px solid #414d5e;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.dial-hit-zone:hover .dial-cap,
+.dial-hit-zone.is-dragging .dial-cap {
+  border-color: #6b7d93;
+  box-shadow:
+    0 7px 14px rgba(0, 0, 0, 0.82),
+    inset 0 1px 2px rgba(255, 255, 255, 0.28),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.75);
+}
+
+.dial-knurl-ring {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0.1) 0deg 4deg,
+    rgba(0, 0, 0, 0.35) 4deg 9deg
+  );
+}
+
+/* Industrial recessed tactile push button */
+.lab-btn {
+  background: linear-gradient(180deg, #222a34 0%, #171d25 100%);
+  border: 1px solid #333f4e;
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.lab-btn:hover {
+  background: linear-gradient(180deg, #2a3441 0%, #1d252f 100%);
+  border-color: #4b5c71;
+}
+
+.lab-btn:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.65);
+}
+
+.lab-btn-danger {
+  background: linear-gradient(180deg, #3b1e20 0%, #271315 100%);
+  border: 1px solid #6b2f34;
+}
+
+.lab-btn-danger:hover {
+  background: linear-gradient(180deg, #4b2427 0%, #311719 100%);
+  border-color: #984248;
+}
+
+.lab-btn-amber {
+  background: linear-gradient(180deg, #3a2b17 0%, #261b0e 100%);
+  border: 1px solid #755326;
+}
+
+.lab-btn-amber:hover {
+  background: linear-gradient(180deg, #4a371d 0%, #312312 100%);
+  border-color: #a67736;
+}
+
+/* Entry punch-in card industrial framing */
+.punch-card {
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.015) 0px,
+      rgba(255, 255, 255, 0.015) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    linear-gradient(165deg, rgba(19, 24, 31, 0.96) 0%, rgba(10, 13, 18, 0.98) 100%);
+  border: 1px solid #2f3b49;
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* LED blink keyframes */
+@keyframes led-blink {
+  0%, 46% { opacity: 1; }
+  50%, 96% { opacity: 0.22; }
+  100% { opacity: 1; }
+}
+
+.animate-led-blink {
+  animation: led-blink 1.35s steps(1, end) infinite;
+}
+
+/* Custom sleek industrial scrollbar inside console */
+.lab-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.lab-scroll::-webkit-scrollbar-track {
+  background: #0b0e13;
+}
+
+.lab-scroll::-webkit-scrollbar-thumb {
+  background: #2b3543;
+  border-radius: 2px;
+}
+
+.lab-scroll::-webkit-scrollbar-thumb:hover {
+  background: #425166;
+}
